@@ -1,0 +1,6 @@
+ID=ops-overlay
+NAME=OPS雷达距离叠加
+ENABLED=1
+TYPE=oneshot
+RUN=run.sh
+RESTART=always
