@@ -1,6 +1,8 @@
 # VW ID OPS Overlay
 
-在车机 HMI 上叠加显示倒车 OPS 雷达数据，并在倒车时于左侧 195px 常驻区显示北京时间。
+![OPS Overlay 预览](docs/preview.jpg)
+
+在车机 HMI 上叠加显示倒车 OPS 雷达数据，并在倒车时于左侧 195px 常驻区显示北京时间，解决了系统进入 OPS 倒车界面时全车无时间显示的问题。
 
 ## 当前版本
 
