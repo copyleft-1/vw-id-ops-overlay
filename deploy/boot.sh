@@ -9,7 +9,6 @@ TOOLS=/lge/hmi/jvm/lib/tools.jar
 AGENT_LOG=/tmp/ops-overlay.log
 MARK=/tmp/ops-overlay.done
 
-[ -f "$MARK" ] && exit 0
 [ -f "$LOG" ] && [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -ge 131072 ] && mv -f "$LOG" "$LOG.1" 2>/dev/null
 log() { echo "$(date '+%F %T') $*" >> "$LOG" 2>/dev/null; }
 
@@ -29,6 +28,10 @@ if [ -z "$pid" ]; then
   exit 1
 fi
 log "hmi pid=$pid"
+if [ -f "$MARK" ] && [ "$(cat "$MARK" 2>/dev/null)" = "$pid" ]; then
+  log "already installed pid=$pid"
+  exit 0
+fi
 
 # give other HMI attach agents a head start
 sleep 14
@@ -43,7 +46,7 @@ while [ "$tries" -lt 10 ]; do
   sleep 3
   after=$(wc -c < "$AGENT_LOG" 2>/dev/null || echo 0)
   if [ "$rc" = "0" ] && [ "$after" -gt "$before" ]; then
-    : > "$MARK"
+    echo "$pid" > "$MARK"
     log "=== ops-overlay installed ==="
     exit 0
   fi

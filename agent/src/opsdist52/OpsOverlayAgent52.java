@@ -57,6 +57,7 @@ public final class OpsOverlayAgent52 {
     private static int clockW, clockH;
     private static int clockOffX, clockOffY;
     private static String clockStr = "";
+    private static int clockFg = -1;
     private static String lastLog = "";
     private static final int[] lastFg = {-1, -1, -1, -1, -1, -1, -1, -1};
     private static final long FALLBACK_MS = 30000L;
@@ -67,7 +68,6 @@ public final class OpsOverlayAgent52 {
     private static boolean sawOps;
     private static volatile boolean parkingActivated;
     private static boolean parkingStateReady;
-    private static CarParkingSystemStatesAPI parkingApi;
     private static final CarParkingSystemStatesAPI.Listener.Adapter PARKING_STATE_LISTENER = new CarParkingSystemStatesAPI.Listener.Adapter() {
         public void updateIsParkingActivated(boolean valid, boolean value) {
             if (!valid) return;
@@ -96,7 +96,6 @@ public final class OpsOverlayAgent52 {
             Object api = getAPI.invoke(reg, CarParkingSystemStatesAPI.class, 0);
             if (api == null) { log("PARKSTATE wait api\n"); return; }
             CarParkingSystemStatesAPI papi = (CarParkingSystemStatesAPI) api;
-            parkingApi = papi;
             boolean valid = papi.attributes().isIsParkingActivatedValid();
             boolean value = valid && papi.attributes().getIsParkingActivated();
             parkingActivated = value;
@@ -194,21 +193,6 @@ public final class OpsOverlayAgent52 {
         }
     }
 
-    private static void hideClock() {
-        try {
-            View cv = clockView;
-            if (cv != null && cv.is_visible()) {
-                cv.set_visible(false);
-                cv.invalidate();
-                cv.repaint();
-                if (clockParent != null) {
-                    clockParent.invalidate();
-                    clockParent.repaint();
-                }
-            }
-        } catch (Throwable ignore) {}
-    }
-
     private static String tick() {
         Container screen = screen();
         if (screen == null) {
@@ -241,7 +225,6 @@ public final class OpsOverlayAgent52 {
             mount(info.parent, lx, ly, w, h);
         }
         update(vals);
-        updateClock();
         return "OPS " + info.ops.get_name() + " parent=" + info.parent.get_name()
                 + " bounds=" + lx + "," + ly + "," + w + "x" + h + " vals=" + arr(vals);
     }
@@ -591,9 +574,19 @@ public final class OpsOverlayAgent52 {
         SimpleDateFormat fmt = new SimpleDateFormat("HH:mm");
         fmt.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
         String t = fmt.format(new Date());
+        int fg = Color.getDayNightMode() == Color.DayNightMode.DAY ? 0x222222 : 0xD4D4D4;
+        boolean changed = false;
+        if (clockFg != fg) {
+            clockFg = fg;
+            clockText.set_colorForeground(color(fg));
+            changed = true;
+        }
         if (!t.equals(clockStr)) {
             clockStr = t;
             clockText.set_text(t);
+            changed = true;
+        }
+        if (changed) {
             clockView.invalidate();
             clockView.repaint();
         }
@@ -616,6 +609,7 @@ public final class OpsOverlayAgent52 {
         clockOffX = 0;
         clockOffY = 0;
         clockStr = "";
+        clockFg = -1;
         if (v == null) return;
         try {
             if (v.is_activated()) {
