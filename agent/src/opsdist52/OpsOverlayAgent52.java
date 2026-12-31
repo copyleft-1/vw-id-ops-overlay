@@ -1,5 +1,9 @@
 package opsdist52;
 
+import de.vw.mib.asl.clientapi.carparking.systemstates.CarParkingSystemStatesAPI;
+import de.vw.mib.asl.framework.api.framework.ASLFactoryBase;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceReference;
 import de.vw.mib.graphics.Color;
 import de.vw.mib.graphics.Color4b;
 import de.vw.mib.graphics.font.FontAttribs;
@@ -61,12 +65,48 @@ public final class OpsOverlayAgent52 {
     private static volatile long startupFastUntil = 0L;
     private static volatile String generation = "";
     private static boolean sawOps;
+    private static volatile boolean parkingActivated;
+    private static boolean parkingStateReady;
+    private static CarParkingSystemStatesAPI parkingApi;
+    private static final CarParkingSystemStatesAPI.Listener.Adapter PARKING_STATE_LISTENER = new CarParkingSystemStatesAPI.Listener.Adapter() {
+        public void updateIsParkingActivated(boolean valid, boolean value) {
+            if (!valid) return;
+            parkingActivated = value;
+            log("PARKSTATE IsParkingActivated=" + value + " t=" + System.currentTimeMillis() + "\n");
+            markDirty();
+        }
+    };
     private static final List<WidgetModel> watchedNodes = new ArrayList<WidgetModel>();
     private static final PropertyChangedListener TREE_LISTENER = new PropertyChangedListener() {
         public void propertyChanged(WidgetModel widget, int property) {
             markDirty();
         }
     };
+
+    private static synchronized void ensureParkingStateWatch() {
+        if (parkingStateReady) return;
+        try {
+            Class<?> regCls = Class.forName("de.vw.mib.asl.clientapi.ASLClientAPIRegistry");
+            BundleContext bc = ASLFactoryBase.bundleContext;
+            if (bc == null) { log("PARKSTATE wait bc\n"); return; }
+            ServiceReference ref = bc.getServiceReference(regCls.getName());
+            if (ref == null) { log("PARKSTATE wait registry\n"); return; }
+            Object reg = bc.getService(ref);
+            Method getAPI = regCls.getMethod("getAPI", Class.class, int.class);
+            Object api = getAPI.invoke(reg, CarParkingSystemStatesAPI.class, 0);
+            if (api == null) { log("PARKSTATE wait api\n"); return; }
+            CarParkingSystemStatesAPI papi = (CarParkingSystemStatesAPI) api;
+            parkingApi = papi;
+            boolean valid = papi.attributes().isIsParkingActivatedValid();
+            boolean value = valid && papi.attributes().getIsParkingActivated();
+            parkingActivated = value;
+            papi.attributes().subscribeAll(PARKING_STATE_LISTENER);
+            parkingStateReady = true;
+            log("PARKSTATE subscribed state=" + papi.getAPIState()
+                + " valid=" + valid + " parking=" + value + "\n");
+        } catch (Throwable t) { log("PARKSTATE ERR " + t + "\n"); }
+    }
+
     private static void markDirty() {
         dirty = true;
         synchronized (WAKE_LOCK) { WAKE_LOCK.notifyAll(); }
@@ -107,6 +147,7 @@ public final class OpsOverlayAgent52 {
             t.setDaemon(true);
             t.start();
             log("AGENTMAIN started thread\n");
+            ensureParkingStateWatch();
         } catch (Throwable t) {
             log("AGENTMAIN thread failed " + t + "\n");
         }
@@ -123,6 +164,7 @@ public final class OpsOverlayAgent52 {
                         continue;
                     }
                 }
+                if (!parkingStateReady) ensureParkingStateWatch();
                 synchronized (WAKE_LOCK) {
                     while (!dirty) WAKE_LOCK.wait();
                 }
@@ -180,7 +222,7 @@ public final class OpsOverlayAgent52 {
         boolean parking = isParkingVisible(screen);
         if (!parking) sawOps = false;
         else if (info != null) sawOps = true;
-        boolean showClock = parking && (info != null || !sawOps);
+        boolean showClock = parking && parkingActivated && (info != null || !sawOps);
         ensureClock(screen, showClock);
         if (showClock) updateClock();
         if (!parking || info == null) {
@@ -509,7 +551,7 @@ public final class OpsOverlayAgent52 {
         v.setUI(new ViewUI());
 
         TextAreaParams tp = new TextAreaParams();
-        geometry(tp, 0, 455, sw, 60);
+        geometry(tp, 0, 116, sw, 60);
         tp.font = new FontAttribs("VWTextCarUI-Bold.ttf", 40);
         tp.colorBackground = WidgetParams.DEFAULT_COLOR_BLACK_TRANSPARENT;
         tp.colorForeground = color(0x222222);
