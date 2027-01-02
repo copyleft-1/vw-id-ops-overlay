@@ -187,6 +187,10 @@ public final class OpsOverlayAgent52 {
                     lastLog = s;
                     log("---- " + new SimpleDateFormat("HH:mm:ss.SSS").format(new Date()) + "\n" + s + "\n");
                 }
+                if ("screen=null".equals(s) || "NOUI".equals(s) || "ops=none".equals(s)) {
+                    Thread.sleep(100L);
+                    markDirty();
+                }
             }
         } catch (Throwable t) {
             log("LOOPERR " + t + "\n");
@@ -216,16 +220,18 @@ public final class OpsOverlayAgent52 {
         int[] vals = info.ops.get_sensorsSegmentValues();
         int w = info.ops.get_width();
         int h = info.ops.get_height();
-        int lx = info.ops.getAbsX() - info.parent.getAbsX();
-        int ly = info.ops.getAbsY() - info.parent.getAbsY();
+        Container host = findRootChild(screen, "ScreenAreaParking");
+        if (host == null) host = info.parent;
+        int lx = info.ops.getAbsX() - host.getAbsX();
+        int ly = info.ops.getAbsY() - host.getAbsY();
 
-        if (view == null || mountedParent != info.parent || mountedOps != info.ops
+        if (view == null || mountedParent != host || mountedOps != info.ops
                 || mountedX != lx || mountedY != ly || mountedW != w || mountedH != h || !attached()) {
             detach();
-            mount(info.parent, lx, ly, w, h);
+            mount(host, lx, ly, w, h);
         }
         update(vals);
-        return "OPS " + info.ops.get_name() + " parent=" + info.parent.get_name()
+        return "OPS " + info.ops.get_name() + " host=" + host.get_name()
                 + " bounds=" + lx + "," + ly + "," + w + "x" + h + " vals=" + arr(vals);
     }
 
@@ -535,7 +541,7 @@ public final class OpsOverlayAgent52 {
 
         TextAreaParams tp = new TextAreaParams();
         geometry(tp, 0, 116, sw, 60);
-        tp.font = new FontAttribs("VWTextCarUI-Bold.ttf", 40);
+        tp.font = new FontAttribs("VWTextCarUI-Bold.ttf", 36);
         tp.colorBackground = WidgetParams.DEFAULT_COLOR_BLACK_TRANSPARENT;
         tp.colorForeground = color(0x222222);
         tp.text = "";
